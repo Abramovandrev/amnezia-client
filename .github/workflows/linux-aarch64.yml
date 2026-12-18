@@ -1,0 +1,59 @@
+name: Linux aarch64
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - build-linux-aarch64
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: System dependencies (Qt 6.8+)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git pkg-config \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-declarative-dev-tools \
+            qt6-svg-dev qt6-5compat-dev qt6-remoteobjects-dev \
+            qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools \
+            libgl1-mesa-dev libssl-dev zlib1g-dev libsecret-1-dev libxkbcommon-dev \
+            libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-keysyms1 libopengl0 libxkbcommon-x11-0 \
+            file pipx
+
+      - name: Conan
+        run: |
+          pipx install conan
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          conan profile detect --force
+
+      - name: Build AmneziaVPN
+        env:
+          QT_ROOT_PATH: /usr
+          CMAKE_PREFIX_PATH: /usr/lib/aarch64-linux-gnu/cmake
+        run: |
+          uname -m
+          deploy/build.sh --force --generator Ninja -b deploy/build-aarch64
+          file deploy/build-aarch64/client/AmneziaVPN || find deploy/build-aarch64 -name AmneziaVPN -type f -executable
+          find deploy/build-aarch64 -name 'AmneziaVPN-service' -type f -executable | head -1 | xargs -r file
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmneziaVPN-linux-aarch64-${{ github.sha }}
+          path: |
+            deploy/build-aarch64/client/AmneziaVPN
+            deploy/build-aarch64/service/server/AmneziaVPN-service
+          if-no-files-found: error
+          retention-days: 30
